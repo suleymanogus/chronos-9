@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CHRONOS-9 // The Living Switchboard</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://sdk.twilio.com/js/client/v1.14/twilio.min.js" defer></script>
+  <script src="https://unpkg.com/@twilio/voice-sdk@2.11.0/dist/twilio.min.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -980,6 +980,13 @@
     async function connectWebRtcRadio() {
       const btn = document.getElementById("webrtcBtn");
       const statusTag = document.getElementById("webrtcStatusTag");
+      if (activeTwilioConnection) {
+        activeTwilioConnection.disconnect();
+        activeTwilioConnection = null;
+        statusTag.textContent = "Radio: Disconnected";
+        btn.textContent = "📡 1-Click Live Radio (WebRTC)";
+        return;
+      }
       const res = await fetch("/api/token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -992,20 +999,24 @@
         appendTranscript("WEBRTC RADIO", data.message || "Running in Simulator + Browser Speech mode.", "alert");
         return;
       }
-      const device = new Twilio.Device(data.token, { codecPreferences: ["opus", "pcmu"] });
-      device.on("ready", () => {
+      try {
+        const device = new Twilio.Device(data.token, { logLevel: 1 });
+        device.on("error", (err) => appendTranscript("WEBRTC ERROR", err.message, "alert"));
+        const call = await device.connect({ params: { session_id: SESSION_ID } });
+        activeTwilioConnection = call;
         statusTag.textContent = "Radio: LIVE WEBRTC";
         statusTag.className = "text-emerald-400 font-semibold";
         btn.textContent = "📡 Live Radio Active";
-        appendTranscript("WEBRTC RADIO", "Twilio Voice JS SDK connected! Dialing Chronos-9 Switchboard...", "alert");
-        activeTwilioConnection = device.connect({ session_id: SESSION_ID });
-      });
-      device.on("disconnect", () => {
-        activeTwilioConnection = null;
-        statusTag.textContent = "Radio: Disconnected";
-        btn.textContent = "📡 1-Click Live Radio (WebRTC)";
-      });
-      device.on("error", (err) => appendTranscript("WEBRTC ERROR", err.message, "alert"));
+        appendTranscript("WEBRTC RADIO", "Twilio Voice SDK 2.11 connected! Talking live with Chronos-9 Switchboard...", "alert");
+        call.on("disconnect", () => {
+          activeTwilioConnection = null;
+          statusTag.textContent = "Radio: Disconnected";
+          statusTag.className = "text-slate-400";
+          btn.textContent = "📡 1-Click Live Radio (WebRTC)";
+        });
+      } catch (err) {
+        appendTranscript("WEBRTC ERROR", err.message || String(err), "alert");
+      }
     }
 
     async function resetWorld() {
