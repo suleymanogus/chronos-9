@@ -38,7 +38,7 @@ def build_twiml_conversation_relay(
         greeting = persona.welcome_greeting
 
     ws_scheme = "ws" if host.startswith("localhost") or host.startswith("127.0.0.1") else "wss"
-    relay_url = f"{ws_scheme}://{host}/ws/relay?session_id={escape(session_id)}"
+    relay_url = f"{ws_scheme}://{host}/ws/relay"
 
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -46,11 +46,10 @@ def build_twiml_conversation_relay(
         "  <Connect>\n"
         f'    <ConversationRelay url="{relay_url}" '
         f'welcomeGreeting="{escape(greeting)}" '
-        f'voice="{escape(persona.voice)}" '
+        'language="en-US" '
+        'ttsLanguage="en-US" '
         'dtmfDetection="true" '
-        'interruptible="true" '
-        'transcriptionProvider="Deepgram" '
-        'ttsProvider="Google" />\n'
+        'interruptible="true" />\n'
         "  </Connect>\n"
         "</Response>"
     )

@@ -388,6 +388,10 @@
               <button onclick="pressDtmf('0', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">0</button>
               <button onclick="pressDtmf('#', this)" class="dtmf-key dtmf-key-hash py-1.5 rounded-lg font-bold text-base text-white">#</button>
             </div>
+            <form onsubmit="event.preventDefault(); const inp=document.getElementById('dtmfDirectInput'); if(inp.value.trim()){ quickDtmf(inp.value.trim()); inp.value=''; }" class="flex gap-1.5 mt-2 max-w-[220px]">
+              <input id="dtmfDirectInput" type="text" placeholder="Type code (4829#)" class="flex-1 min-w-0 bg-slate-950/90 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] text-amber-200 placeholder-slate-500 focus:outline-none focus:border-cyan-400" />
+              <button type="submit" class="px-2.5 py-1 rounded-lg bg-cyan-600/80 hover:bg-cyan-500 text-white text-[11px] font-bold">Dial</button>
+            </form>
           </div>
 
           <div class="space-y-2.5 text-xs">
