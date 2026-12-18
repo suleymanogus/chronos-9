@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHRONOS-9 // The Living Switchboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://sdk.twilio.com/js/client/v1.14/twilio.min.js" defer></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #04060b;
+      --hud-accent: #22d3ee;
+      --hud-secondary: #f59e0b;
+      --hud-border: rgba(34, 211, 238, 0.22);
+      --hud-glow: rgba(34, 211, 238, 0.14);
+      --hud-ambient: rgba(6, 182, 212, 0.08);
+    }
+
+    body[data-crisis="STABILIZED"] {
+      --hud-accent: #10b981;
+      --hud-secondary: #22d3ee;
+      --hud-border: rgba(16, 185, 129, 0.28);
+      --hud-glow: rgba(16, 185, 129, 0.16);
+      --hud-ambient: rgba(16, 185, 129, 0.08);
+    }
+
+    body[data-crisis="ELEVATED"] {
+      --hud-accent: #22d3ee;
+      --hud-secondary: #f59e0b;
+      --hud-border: rgba(34, 211, 238, 0.24);
+      --hud-glow: rgba(245, 158, 11, 0.12);
+      --hud-ambient: rgba(6, 182, 212, 0.08);
+    }
+
+    body[data-crisis="CRITICAL"],
+    body[data-crisis="MELTDOWN"] {
+      --hud-accent: #38bdf8;
+      --hud-secondary: #fb7185;
+      --hud-border: rgba(56, 189, 248, 0.18);
+      --hud-glow: rgba(56, 189, 248, 0.08);
+      --hud-ambient: rgba(244, 63, 94, 0.09);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      background-color: #050811;
+      background-image:
+        radial-gradient(ellipse 75% 45% at 50% -10%, var(--hud-ambient), transparent 70%),
+        radial-gradient(circle at 85% 90%, rgba(168, 85, 247, 0.05), transparent 45%);
+      color: #e2e8f0;
+      transition: background-color 0.5s ease, border-color 0.5s ease;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .font-display {
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    /* Clean subtle ambient vignette (no noisy CRT scanlines) */
+    .crt-overlay {
+      display: none;
+    }
+
+    /* Clean obsidian glassmorphic panels matching AegisDispatch */
+    .panel {
+      position: relative;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: border-color 0.35s ease, box-shadow 0.35s ease;
+    }
+
+    body[data-crisis="CRITICAL"] .panel-alert-pulse,
+    body[data-crisis="MELTDOWN"] .panel-alert-pulse {
+      animation: crimsonPulse 2.2s infinite ease-in-out;
+    }
+
+    @keyframes crimsonPulse {
+      0%, 100% { box-shadow: 0 8px 32px rgba(0,0,0,0.55), 0 0 18px rgba(244, 63, 94, 0.18); }
+      50% { box-shadow: 0 8px 32px rgba(0,0,0,0.55), 0 0 34px rgba(244, 63, 94, 0.38); }
+    }
+
+    /* Tactile DTMF Hardware Keys */
+    .dtmf-key {
+      position: relative;
+      background: linear-gradient(180deg, rgba(24, 34, 56, 0.95) 0%, rgba(11, 17, 30, 0.98) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      box-shadow:
+        0 3px 0 rgba(2, 6, 15, 0.95),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .dtmf-key:hover {
+      border-color: rgba(34, 211, 238, 0.65);
+      background: linear-gradient(180deg, rgba(30, 44, 72, 0.98) 0%, rgba(14, 22, 38, 0.98) 100%);
+      box-shadow:
+        0 3px 0 rgba(2, 6, 15, 0.95),
+        0 0 12px rgba(34, 211, 238, 0.25),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    .dtmf-key:active,
+    .dtmf-key.pressed {
+      transform: translateY(2px);
+      box-shadow:
+        0 1px 0 rgba(2, 6, 15, 0.95),
+        0 0 16px rgba(34, 211, 238, 0.45);
+    }
+
+    .dtmf-key-hash {
+      background: linear-gradient(180deg, rgba(8, 145, 178, 0.9) 0%, rgba(14, 116, 144, 0.95) 100%);
+      border-color: rgba(34, 211, 238, 0.65);
+    }
+    .dtmf-key-hash:hover {
+      background: linear-gradient(180deg, rgba(6, 182, 212, 0.95) 0%, rgba(8, 145, 178, 0.98) 100%);
+    }
+
+    /* Segmented meter overlay */
+    .meter-track {
+      position: relative;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .meter-track::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 10px,
+        rgba(4, 6, 11, 0.45) 10px,
+        rgba(4, 6, 11, 0.45) 12px
+      );
+      pointer-events: none;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(4, 6, 11, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(34, 211, 238, 0.25); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(34, 211, 238, 0.5); }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .msg-enter { animation: fadeSlideIn 0.2s ease-out; }
+  </style>
+</head>
+<body data-crisis="ELEVATED" class="min-h-screen p-3 md:p-4 lg:p-5 selection:bg-cyan-500/30 selection:text-cyan-100">
+  <div class="crt-overlay"></div>
+
+  <div class="relative z-10 max-w-[1640px] mx-auto space-y-4">
+
+    <!-- TOP COMMAND BAR -->
+    <header class="panel panel-alert-pulse rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <!-- Brand & Status -->
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center gap-2 px-2 py-0.5 rounded-full bg-slate-950/80 border border-emerald-500/30">
+            <span id="hudDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span>
+            <span id="hudWsLabel" class="text-[10px] font-semibold tracking-wider text-emerald-300">HUD LIVE</span>
+          </div>
+          <h1 class="font-display text-lg md:text-2xl font-bold tracking-wider text-slate-100">
+            CHRONOS-9 <span class="text-cyan-400">//</span> <span class="text-amber-300">THE LIVING SWITCHBOARD</span>
+          </h1>
+          <span id="crisisBadge" class="px-2.5 py-0.5 text-[11px] font-bold tracking-wider rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/40">
+            ELEVATED
+          </span>
+          <span id="chapterBadge" class="px-2.5 py-0.5 text-[11px] font-medium rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
+            ACT_1_SWITCHBOARD
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+          <span>Twilio ConversationRelay Voice-First NPC</span>
+          <span class="text-slate-600">&bull;</span>
+          <span>Session: <span id="sessionLabel" class="text-cyan-300 font-semibold">DEMO_CREW_01</span></span>
+          <span class="text-slate-600">&bull;</span>
+          <span id="webrtcStatusTag" class="text-slate-400">Radio: Standby</span>
+        </div>
+      </div>
+
+      <!-- OXYGEN & REACTOR TELEMETRY -->
+      <div class="flex items-center gap-4 md:gap-6 bg-slate-950/60 px-3.5 py-2 rounded-xl border border-slate-800/80">
+        <div class="w-36">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="font-display tracking-wider text-cyan-300 font-semibold">OXYGEN</span>
+            <span id="o2Pct" class="font-bold text-cyan-200">84%</span>
+          </div>
+          <div class="h-2.5 meter-track rounded-sm overflow-hidden">
+            <div id="o2Bar" class="h-full bg-gradient-to-r from-cyan-500 to-sky-300 transition-all duration-500 shadow-[0_0_10px_rgba(34,211,238,0.5)]" style="width: 84%"></div>
+          </div>
+        </div>
+        <div class="w-36">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="font-display tracking-wider text-amber-300 font-semibold">REACTOR</span>
+            <span id="rxPct" class="font-bold text-amber-200">62%</span>
+          </div>
+          <div class="h-2.5 meter-track rounded-sm overflow-hidden">
+            <div id="rxBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500 shadow-[0_0_10px_rgba(245,158,11,0.45)]" style="width: 62%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACTION CONTROLS -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="jumpCrisisScene()"
+          class="px-3.5 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white text-xs font-bold tracking-wide shadow-[0_0_20px_rgba(244,63,94,0.4)] border border-rose-400/50 transition transform hover:-translate-y-0.5">
+          ⚡ Judge Quick-Crisis Scene
+        </button>
+        <button onclick="connectWebRtcRadio()" id="webrtcBtn"
+          class="px-3.5 py-2 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 text-white text-xs font-bold tracking-wide shadow-[0_0_16px_rgba(16,185,129,0.3)] border border-emerald-400/40 transition">
+          📡 1-Click Live Radio (WebRTC)
+        </button>
+        <button onclick="triggerCallback()"
+          class="px-3 py-2 rounded-lg bg-amber-600/80 hover:bg-amber-500 text-white text-xs font-semibold border border-amber-400/35 transition">
+          📞 Danger Callback
+        </button>
+        <button onclick="sendSmsClue()"
+          class="px-3 py-2 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white text-xs font-semibold border border-indigo-400/35 transition">
+          💬 SMS Clue
+        </button>
+        <button onclick="openScorecard()"
+          class="px-3 py-2 rounded-lg bg-cyan-700/80 hover:bg-cyan-600 text-white text-xs font-semibold border border-cyan-400/35 transition">
+          🏆 Scorecard
+        </button>
+        <button onclick="toggleTts()" id="ttsBtn" title="Toggle Voice Synthesis"
+          class="px-2.5 py-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-cyan-300 text-xs border border-slate-700 transition">
+          🔊 TTS
+        </button>
+        <button onclick="resetWorld()"
+          class="px-2.5 py-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700 transition">
+          ↺ Reset
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN 3-COLUMN MISSION CONTROL GRID -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- LEFT COLUMN: 4-CHANNEL SWITCHBOARD + ORBITAL RADAR & VOICE FREQUENCY SPHERE -->
+      <section class="lg:col-span-3 space-y-4">
+        <div class="panel rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-display text-xs font-bold uppercase tracking-widest text-cyan-300">
+              Switchboard Channels
+            </h2>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/30 text-cyan-300">4 LINES</span>
+          </div>
+          <div id="channelList" class="space-y-2.5"></div>
+        </div>
+
+        <div class="panel rounded-2xl p-4 space-y-3">
+          <div class="flex justify-between items-center">
+            <h2 class="font-display text-xs font-bold uppercase tracking-widest text-cyan-300">
+              Orbital Radar &amp; Acoustic
+            </h2>
+            <div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-rose-950/60 border border-rose-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping"></span>
+              <span id="pulseReadout" class="text-[11px] text-rose-300 font-bold">88 BPM</span>
+            </div>
+          </div>
+
+          <div class="relative flex justify-center">
+            <canvas id="radarCanvas" width="240" height="170" class="w-full max-w-[240px] rounded-xl bg-slate-950/95 border border-cyan-500/25 shadow-inner"></canvas>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-[10px] text-slate-400">
+              <span>VOICE FREQUENCY SPHERE</span>
+              <span id="activeFreqLabel" class="text-cyan-300">CH-01 // 1.42 kHz</span>
+            </div>
+            <canvas id="waveCanvas" width="320" height="56" class="w-full h-[56px] rounded-xl bg-slate-950/95 border border-cyan-500/25"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- CENTER COLUMN: VOICE/TEXT COMMS + HARDWARE DTMF KEYPAD -->
+      <section class="lg:col-span-5 space-y-3">
+        <div class="panel rounded-2xl p-3.5 flex flex-col h-[390px]">
+          <div class="flex items-center justify-between border-b border-slate-800/90 pb-2.5 mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+              <span class="text-[11px] text-slate-400 uppercase tracking-wider">Active Line:</span>
+              <span id="activeNpcName" class="font-display text-sm font-bold text-amber-300">Commander Vance</span>
+            </div>
+            <button onclick="sendBargeIn()"
+              class="px-3 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/35 border border-rose-500/45 text-rose-300 text-xs font-bold transition">
+              ✋ Barge-In / Interrupt
+            </button>
+          </div>
+
+          <div id="transcriptBox" class="flex-1 overflow-y-auto space-y-2.5 pr-1 text-sm">
+            <div class="p-3 rounded-xl bg-slate-900/85 border border-cyan-500/20 text-slate-300 text-xs leading-relaxed">
+              <div class="text-[10px] font-bold text-cyan-400 mb-0.5 tracking-wider">SWITCHBOARD READY</div>
+              Select a channel, speak/type below, dial a hardware DTMF code, or press <b class="text-rose-300">⚡ Judge Quick-Crisis Scene</b>.
+            </div>
+          </div>
+
+          <!-- QUICK PROMPTS -->
+          <div class="flex flex-wrap gap-1.5 my-2.5 pt-1 border-t border-slate-800/60">
+            <button onclick="quickSend('Switch to Mira in Bay 3')" class="px-2.5 py-1 text-[11px] rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700/80 hover:border-cyan-500/40 text-cyan-300 transition">Patch to Mira</button>
+            <button onclick="quickSend('Ask for the override code')" class="px-2.5 py-1 text-[11px] rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700/80 hover:border-cyan-500/40 text-cyan-300 transition">Ask Override Code</button>
+            <button onclick="quickSend('You are lying! Mira said Reactor 3 spiked at 02:14!')" class="px-2.5 py-1 text-[11px] rounded-md bg-amber-950/40 hover:bg-amber-900/50 border border-amber-500/30 text-amber-300 transition">Expose 02:14 Lie</button>
+            <button onclick="quickSend('Switch to ASTRA-9')" class="px-2.5 py-1 text-[11px] rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700/80 hover:border-cyan-500/40 text-cyan-300 transition">Patch to ASTRA-9</button>
+            <button onclick="quickSend('Switch to Signal Zero')" class="px-2.5 py-1 text-[11px] rounded-md bg-purple-950/40 hover:bg-purple-900/50 border border-purple-500/30 text-purple-300 transition">Tune to Zero</button>
+          </div>
+
+          <form onsubmit="handleChatSubmit(event)" class="flex gap-2">
+            <input id="chatInput" type="text" placeholder="Speak or type transmission to active NPC..."
+              class="flex-1 bg-slate-950/95 border border-cyan-700/45 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/40 transition" />
+            <button type="button" onclick="toggleMic()" id="micBtn" title="Browser Voice Input"
+              class="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 text-sm transition">🎙️</button>
+            <button type="submit"
+              class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-display font-bold text-xs tracking-wider shadow-[0_0_16px_rgba(6,182,212,0.3)] transition">
+              TRANSMIT
+            </button>
+          </form>
+        </div>
+
+        <!-- HARDWARE DTMF KEYPAD & STATION LOCK MATRIX -->
+        <div class="panel rounded-2xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+          <div>
+            <div class="flex justify-between items-center mb-2.5">
+              <h2 class="font-display text-xs font-bold uppercase tracking-widest text-cyan-300">Hardware DTMF</h2>
+              <span id="dtmfBuffer" class="text-[11px] font-bold px-2.5 py-0.5 rounded bg-slate-950 border border-amber-500/35 text-amber-300 tracking-wider">BUF: --</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 max-w-[220px]">
+              <button onclick="pressDtmf('1', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">1</button>
+              <button onclick="pressDtmf('2', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">2 <span class="text-[9px] text-slate-500 block leading-none">ABC</span></button>
+              <button onclick="pressDtmf('3', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">3 <span class="text-[9px] text-slate-500 block leading-none">DEF</span></button>
+              <button onclick="pressDtmf('4', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">4 <span class="text-[9px] text-slate-500 block leading-none">GHI</span></button>
+              <button onclick="pressDtmf('5', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">5 <span class="text-[9px] text-slate-500 block leading-none">JKL</span></button>
+              <button onclick="pressDtmf('6', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">6 <span class="text-[9px] text-slate-500 block leading-none">MNO</span></button>
+              <button onclick="pressDtmf('7', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">7 <span class="text-[9px] text-slate-500 block leading-none">PQRS</span></button>
+              <button onclick="pressDtmf('8', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">8 <span class="text-[9px] text-slate-500 block leading-none">TUV</span></button>
+              <button onclick="pressDtmf('9', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">9 <span class="text-[9px] text-slate-500 block leading-none">WXYZ</span></button>
+              <button onclick="pressDtmf('*', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-base text-amber-300">*</button>
+              <button onclick="pressDtmf('0', this)" class="dtmf-key py-1.5 rounded-lg font-bold text-sm text-slate-100">0</button>
+              <button onclick="pressDtmf('#', this)" class="dtmf-key dtmf-key-hash py-1.5 rounded-lg font-bold text-base text-white">#</button>
+            </div>
+          </div>
+
+          <div class="space-y-2.5 text-xs">
+            <h3 class="font-display text-xs font-bold uppercase tracking-widest text-amber-300">Station Lock Matrix</h3>
+            <div id="locksBox" class="space-y-2"></div>
+            <div class="pt-1.5 border-t border-slate-800/80 text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5">
+              <span>Quick Dial:</span>
+              <button onclick="sendDtmfSeq('4829#')" class="px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-900/70 transition">4829#</button>
+              <button onclick="sendDtmfSeq('0451#')" class="px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-900/70 transition">0451#</button>
+              <button onclick="sendDtmfSeq('7391#')" class="px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-900/70 transition">7391#</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: CONTRADICTIONS + EVIDENCE + DECISION TREE + EVENT LOG -->
+      <section class="lg:col-span-4 space-y-4">
+        <div id="contradictionPanel" class="panel rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="font-display text-xs font-bold uppercase tracking-widest text-rose-400">Contradiction Detector</h2>
+            <span id="contradictionCount" class="text-[10px] px-2 py-0.5 rounded bg-rose-950/70 border border-rose-500/30 text-rose-300">0 EXPOSED</span>
+          </div>
+          <div id="contradictionBox" class="space-y-1.5 text-xs text-slate-400">
+            No contradictions exposed yet. Cross-check NPC claims!
+          </div>
+        </div>
+
+        <div class="panel rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="font-display text-xs font-bold uppercase tracking-widest text-amber-300">Classified Evidence Locker</h2>
+            <span id="evidenceCount" class="text-[10px] px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/30 text-amber-300">0 UNLOCKED</span>
+          </div>
+          <div id="evidenceBox" class="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1 text-xs"></div>
+        </div>
+
+        <div class="panel rounded-2xl p-4">
+          <h2 class="font-display text-xs font-bold uppercase tracking-widest text-cyan-300 mb-2">Branching Decision Tree</h2>
+          <div id="decisionBox" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+        </div>
+
+        <div class="panel rounded-2xl p-4">
+          <h2 class="font-display text-xs font-bold uppercase tracking-widest text-emerald-400 mb-2">Twilio &amp; Switchboard Event Log</h2>
+          <div id="eventLog" class="space-y-1.5 max-h-44 overflow-y-auto pr-1 text-[11px] font-mono"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- CINEMATIC MISSION SCORECARD MODAL -->
+  <div id="scorecardModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50">
+    <div class="panel rounded-2xl max-w-lg w-full p-6 space-y-5 border-cyan-400/50 shadow-[0_0_50px_rgba(34,211,238,0.2)]">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <div>
+          <div class="text-[10px] uppercase tracking-widest text-cyan-400 font-semibold">CHRONOS-9 // DEBRIEF</div>
+          <h3 class="font-display text-xl font-bold text-white tracking-wide">MISSION SCORECARD</h3>
+        </div>
+        <button onclick="closeScorecard()" class="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center border border-slate-700 transition">✕</button>
+      </div>
+      <div id="scorecardContent" class="space-y-3 text-sm"></div>
+      <div class="flex gap-2">
+        <button onclick="copyScorecard()" class="flex-1 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 font-display font-bold text-xs tracking-wider text-white shadow-[0_0_16px_rgba(6,182,212,0.35)] transition">
+          📋 COPY SHAREABLE REPORT
+        </button>
+        <button onclick="closeScorecard()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SESSION_ID = "DEMO_CREW_01";
+    let currentState = null;
+    let evidenceCatalog = {};
+    let personasMeta = {
+      vance: { name: "Commander Vance", title: "Deck 1 Command", channel: "CH-01", color: "#f59e0b", pulse_base: 88 },
+      mira: { name: "Engineer Mira", title: "Reactor Bay 3", channel: "CH-02", color: "#ef4444", pulse_base: 132 },
+      astra: { name: "ASTRA-9", title: "AI Core Sub-Deck 0", channel: "CH-03", color: "#06b6d4", pulse_base: 60 },
+      zero: { name: 'Signal "Zero"', title: "Outside Hull", channel: "CH-04", color: "#a855f7", pulse_base: 42 },
+    };
+    let lastScorecardShare = "";
+    let waveEnergy = 0.25;
+    let ttsEnabled = true;
+    let activeTwilioConnection = null;
+
+    // Web Audio API Dual-Tone DTMF Synthesizer (no external audio files)
+    let audioCtx = null;
+    const DTMF_FREQS = {
+      "1": [697, 1209], "2": [697, 1336], "3": [697, 1477],
+      "4": [770, 1209], "5": [770, 1336], "6": [770, 1477],
+      "7": [852, 1209], "8": [852, 1336], "9": [852, 1477],
+      "*": [941, 1209], "0": [941, 1336], "#": [941, 1477],
+    };
+
+    function playDtmfTone(digit, durationMs = 130) {
+      const freqs = DTMF_FREQS[digit];
+      if (!freqs) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const dur = durationMs / 1000;
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + 0.012);
+        gain.gain.setValueAtTime(0.14, now + dur - 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        gain.connect(audioCtx.destination);
+
+        freqs.forEach((f) => {
+          const osc = audioCtx.createOscillator();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f, now);
+          osc.connect(gain);
+          osc.start(now);
+          osc.stop(now + dur);
+        });
+      } catch (_) {
+        // Ignore audio errors in restricted environments
+      }
+    }
+
+    function playDtmfSequenceTones(seq) {
+      const digits = String(seq).split("");
+      digits.forEach((d, i) => {
+        setTimeout(() => playDtmfTone(d, 110), i * 135);
+      });
+    }
+
+    // WebSocket HUD Connection
+    function connectHudWs() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${proto}://${location.host}/ws/hud?session_id=${SESSION_ID}`);
+      ws.onopen = () => {
+        document.getElementById("hudWsLabel").textContent = "HUD LIVE";
+        document.getElementById("hudDot").className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]";
+      };
+      ws.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        if (data.personas) personasMeta = data.personas;
+        if (data.evidence_catalog) evidenceCatalog = data.evidence_catalog;
+        if (data.state) renderState(data.state);
+        if (data.events) renderEvents(data.events);
+        if (data.event) appendEvent(data.event);
+      };
+      ws.onclose = () => {
+        document.getElementById("hudWsLabel").textContent = "RECONNECTING";
+        document.getElementById("hudDot").className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping";
+        setTimeout(connectHudWs, 2500);
+      };
+    }
+
+    async function fetchInitialState() {
+      const res = await fetch(`/api/state/${SESSION_ID}`);
+      const data = await res.json();
+      evidenceCatalog = data.evidence_catalog || {};
+      renderState(data.state);
+      renderEvents(data.events || []);
+    }
+
+    function renderState(st) {
+      currentState = st;
+      document.body.setAttribute("data-crisis", st.crisis_level || "ELEVATED");
+      document.getElementById("chapterBadge").textContent = st.chapter;
+
+      const cb = document.getElementById("crisisBadge");
+      cb.textContent = st.crisis_level;
+      cb.className = "px-2.5 py-0.5 text-[11px] font-bold tracking-wider rounded-md border " + (
+        st.crisis_level === "CRITICAL" || st.crisis_level === "MELTDOWN"
+          ? "bg-rose-500/25 text-rose-200 border-rose-500/60 animate-pulse shadow-[0_0_12px_rgba(244,63,94,0.4)]"
+          : st.crisis_level === "STABILIZED"
+            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
+            : "bg-amber-500/20 text-amber-300 border-amber-400/40"
+      );
+
+      document.getElementById("o2Pct").textContent = `${st.oxygen_pct}%`;
+      const o2Bar = document.getElementById("o2Bar");
+      o2Bar.style.width = `${st.oxygen_pct}%`;
+      o2Bar.className = `h-full transition-all duration-500 ${
+        st.oxygen_pct < 35
+          ? "bg-gradient-to-r from-rose-600 to-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.6)]"
+          : "bg-gradient-to-r from-cyan-500 to-sky-300 shadow-[0_0_10px_rgba(34,211,238,0.5)]"
+      }`;
+
+      document.getElementById("rxPct").textContent = `${st.reactor_stability}%`;
+      const rxBar = document.getElementById("rxBar");
+      rxBar.style.width = `${st.reactor_stability}%`;
+      rxBar.className = `h-full transition-all duration-500 ${
+        st.reactor_stability < 35
+          ? "bg-gradient-to-r from-rose-600 to-amber-500 shadow-[0_0_12px_rgba(244,63,94,0.6)]"
+          : "bg-gradient-to-r from-amber-500 to-yellow-300 shadow-[0_0_10px_rgba(245,158,11,0.45)]"
+      }`;
+
+      document.getElementById("dtmfBuffer").textContent = `BUF: ${st.dtmf_buffer || "--"}`;
+
+      const activeMeta = personasMeta[st.active_persona] || personasMeta.vance;
+      document.getElementById("activeNpcName").textContent = activeMeta.name;
+      document.getElementById("activeFreqLabel").textContent = `${activeMeta.channel} // ${(1.1 + Object.keys(personasMeta).indexOf(st.active_persona) * 0.37).toFixed(2)} kHz`;
+      const bpm = activeMeta.pulse_base + Math.round((st.panic[st.active_persona] || 30) * 0.4);
+      document.getElementById("pulseReadout").textContent = `${bpm} BPM`;
+
+      // Render 4 Channels
+      const chList = document.getElementById("channelList");
+      chList.innerHTML = "";
+      for (const [pid, meta] of Object.entries(personasMeta)) {
+        const active = st.active_persona === pid;
+        const trust = st.trust[pid] ?? 50;
+        const panic = st.panic[pid] ?? 30;
+        chList.innerHTML += `
+          <button onclick="switchChannel('${pid}')"
+            class="w-full text-left p-3 rounded-xl border transition relative overflow-hidden ${
+              active
+                ? "bg-slate-900/95 border-cyan-400/70 shadow-[0_0_18px_rgba(34,211,238,0.18)]"
+                : "bg-slate-950/65 border-slate-800/80 hover:border-slate-600"
+            }">
+            ${active ? `<span class="absolute left-0 top-0 bottom-0 w-1" style="background:${meta.color}; box-shadow: 0 0 10px ${meta.color};"></span>` : ""}
+            <div class="flex justify-between items-center mb-0.5">
+              <span class="text-xs font-bold tracking-wide" style="color:${meta.color}">${meta.channel} &bull; ${meta.name}</span>
+              ${active
+                ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-bold tracking-wider">LIVE</span>'
+                : '<span class="text-[10px] text-slate-500">STANDBY</span>'}
+            </div>
+            <div class="text-[10px] text-slate-400 mb-2">${meta.title}</div>
+            <div class="grid grid-cols-2 gap-2.5 text-[10px]">
+              <div>
+                <div class="flex justify-between text-slate-400 mb-0.5"><span>TRUST</span><span class="text-emerald-300 font-semibold">${trust}%</span></div>
+                <div class="h-1.5 bg-slate-800/90 rounded-full overflow-hidden"><div class="h-full bg-emerald-400 rounded-full transition-all duration-500" style="width:${trust}%"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between text-slate-400 mb-0.5"><span>PANIC</span><span class="text-rose-300 font-semibold">${panic}%</span></div>
+                <div class="h-1.5 bg-slate-800/90 rounded-full overflow-hidden"><div class="h-full bg-rose-400 rounded-full transition-all duration-500" style="width:${panic}%"></div></div>
+              </div>
+            </div>
+          </button>`;
+      }
+
+      // Locks
+      const locksBox = document.getElementById("locksBox");
+      const lockLabels = {
+        reactor_override: "Reactor Coolant (4829#)",
+        astra_failsafe: "ASTRA Failsafe (0451#)",
+        airlock_seal: "Outer Airlock (7391#)",
+      };
+      locksBox.innerHTML = Object.entries(lockLabels).map(([k, lbl]) => {
+        const open = st.locks[k];
+        return `<div class="flex justify-between items-center px-2.5 py-1.5 rounded-lg bg-slate-950/80 border ${
+          open ? "border-emerald-500/50 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.15)]" : "border-slate-800 text-slate-400"
+        }">
+          <span>${lbl}</span>
+          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${open ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-500"}">${open ? "UNLOCKED" : "LOCKED"}</span>
+        </div>`;
+      }).join("");
+
+      // Contradictions
+      const cBox = document.getElementById("contradictionBox");
+      const cCount = document.getElementById("contradictionCount");
+      const cPanel = document.getElementById("contradictionPanel");
+      const contradictions = st.contradictions || [];
+      cCount.textContent = `${contradictions.length} EXPOSED`;
+      if (contradictions.length > 0) {
+        cPanel.style.borderColor = "rgba(244, 63, 94, 0.55)";
+        cBox.innerHTML = contradictions.map(c =>
+          `<div class="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/50 text-rose-100 font-semibold shadow-[0_0_12px_rgba(244,63,94,0.18)]">⚠ ${c}</div>`
+        ).join("");
+      } else {
+        cPanel.style.borderColor = "";
+        cBox.innerHTML = '<div class="text-slate-500 text-xs">No contradictions exposed yet. Cross-check NPC claims!</div>';
+      }
+
+      // Evidence Locker
+      const eBox = document.getElementById("evidenceBox");
+      const evValues = Object.values(evidenceCatalog);
+      const unlockedCount = evValues.filter(ev => st.evidence.includes(ev.id)).length;
+      document.getElementById("evidenceCount").textContent = `${unlockedCount}/${evValues.length} UNLOCKED`;
+      eBox.innerHTML = evValues.map(ev => {
+        const unlocked = st.evidence.includes(ev.id);
+        return unlocked
+          ? `<div class="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/40 shadow-[0_0_10px_rgba(245,158,11,0.1)]">
+               <div class="flex items-center justify-between gap-2 mb-1">
+                 <span class="font-bold text-amber-300 text-xs">${ev.title}</span>
+                 <span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 font-bold tracking-wider">${ev.classification}</span>
+               </div>
+               <div class="text-slate-300 text-[11px] leading-relaxed">${ev.summary}</div>
+             </div>`
+          : `<div class="p-2 rounded-lg bg-slate-950/60 border border-slate-800/80 text-slate-600 flex items-center justify-between">
+               <span>🔒 [CLASSIFIED DOSSIER]</span>
+               <span class="text-[10px] font-mono">${ev.id}</span>
+             </div>`;
+      }).join("");
+
+      // Decision Tree
+      const dBox = document.getElementById("decisionBox");
+      const nodes = st.decision_nodes || [];
+      dBox.innerHTML = nodes.length
+        ? nodes.map((n, idx) =>
+            `<span class="px-2.5 py-1 rounded-lg bg-cyan-950/60 border border-cyan-500/35 text-cyan-200 font-medium">${idx + 1}. ${n.label}</span>`
+          ).join('<span class="text-cyan-500/60 font-bold">→</span>')
+        : '<span class="text-slate-500 text-xs">Awaiting first tactical decision...</span>';
+
+      if (st.ending_id) {
+        openScorecard();
+      }
+    }
+
+    function appendTranscript(speaker, text, tone = "npc") {
+      const box = document.getElementById("transcriptBox");
+      const cls = tone === "user"
+        ? "bg-cyan-950/45 border-cyan-500/35 text-cyan-50 ml-8"
+        : tone === "alert"
+          ? "bg-rose-950/50 border-rose-500/50 text-rose-100 shadow-[0_0_12px_rgba(244,63,94,0.15)]"
+          : "bg-slate-900/90 border-slate-700/80 text-slate-100 mr-8";
+      const labelCls = tone === "user" ? "text-cyan-300" : tone === "alert" ? "text-rose-300" : "text-amber-300";
+      const ts = new Date().toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+      const div = document.createElement("div");
+      div.className = `msg-enter p-2.5 rounded-xl border text-xs leading-relaxed ${cls}`;
+      div.innerHTML = `
+        <div class="flex justify-between items-center mb-0.5">
+          <span class="font-bold tracking-wider text-[10px] ${labelCls}">${speaker}</span>
+          <span class="text-[9px] text-slate-500">${ts}</span>
+        </div>
+        <div>${text}</div>`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+      waveEnergy = 0.98;
+    }
+
+    function renderEvents(events) {
+      const log = document.getElementById("eventLog");
+      log.innerHTML = "";
+      events.forEach(appendEvent);
+    }
+
+    function appendEvent(ev) {
+      const log = document.getElementById("eventLog");
+      const div = document.createElement("div");
+      div.className = "text-slate-300 border-b border-slate-800/70 pb-1 leading-snug";
+      div.innerHTML = `<span class="text-cyan-400">[${ev.event_type}]</span> <span class="text-amber-300">${ev.source}:</span> ${ev.detail}`;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function postTurn(payload) {
+      const res = await fetch("/api/simulate/turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: SESSION_ID, ...payload }),
+      });
+      const data = await res.json();
+      if (data.state) renderState(data.state);
+      if (data.events) renderEvents(data.events);
+      return data;
+    }
+
+    async function handleChatSubmit(e) {
+      e.preventDefault();
+      const inp = document.getElementById("chatInput");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      appendTranscript("GROUND CONTROL", text, "user");
+      const data = await postTurn({ message: text });
+      const npcName = personasMeta[data.state.active_persona]?.name || "NPC";
+      appendTranscript(npcName, data.reply, "npc");
+      speakText(data.reply);
+      if (data.new_contradictions?.length) {
+        data.new_contradictions.forEach(c => appendTranscript("CONTRADICTION DETECTOR", c, "alert"));
+      }
+    }
+
+    function quickSend(msg) {
+      document.getElementById("chatInput").value = msg;
+      handleChatSubmit(new Event("submit"));
+    }
+
+    async function switchChannel(pid) {
+      const data = await postTurn({ switch_to: pid });
+      appendTranscript(personasMeta[pid].name, data.reply, "npc");
+      speakText(data.reply);
+    }
+
+    async function sendBargeIn() {
+      appendTranscript("GROUND CONTROL", "[BARGE-IN INTERRUPT]", "user");
+      const data = await postTurn({ interrupt: true });
+      const npcName = personasMeta[data.state.active_persona]?.name || "NPC";
+      appendTranscript(npcName, data.reply, "npc");
+      speakText(data.reply);
+    }
+
+    async function pressDtmf(digit, btnEl) {
+      playDtmfTone(digit);
+      if (btnEl) {
+        btnEl.classList.add("pressed");
+        setTimeout(() => btnEl.classList.remove("pressed"), 140);
+      }
+      if (activeTwilioConnection && typeof activeTwilioConnection.sendDigits === "function") {
+        try { activeTwilioConnection.sendDigits(digit); } catch (_) {}
+      }
+      const data = await postTurn({ dtmf: digit });
+      if (digit === "#" || data.unlocked_locks?.length) {
+        appendTranscript("SWITCHBOARD DTMF", data.reply, "alert");
+      }
+    }
+
+    async function sendDtmfSeq(seq) {
+      playDtmfSequenceTones(seq);
+      if (activeTwilioConnection && typeof activeTwilioConnection.sendDigits === "function") {
+        try { activeTwilioConnection.sendDigits(seq); } catch (_) {}
+      }
+      const data = await postTurn({ dtmf: seq });
+      appendTranscript("SWITCHBOARD DTMF", data.reply, "alert");
+    }
+
+    async function jumpCrisisScene() {
+      const res = await fetch("/api/simulate/scene", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: SESSION_ID }),
+      });
+      const data = await res.json();
+      renderState(data.state);
+      renderEvents(data.events || []);
+      appendTranscript("DIRECTOR // QUICK-CRISIS", data.message, "alert");
+    }
+
+    async function triggerCallback() {
+      const res = await fetch("/api/proactive-callback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: SESSION_ID, delay_seconds: 0 }),
+      });
+      const data = await res.json();
+      appendTranscript("OUTBOUND CALLBACK", data.detail, "alert");
+    }
+
+    async function sendSmsClue() {
+      const res = await fetch("/api/sms-clue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: SESSION_ID }),
+      });
+      const data = await res.json();
+      appendTranscript("TWILIO SMS CLUE", data.detail, "alert");
+    }
+
+    async function connectWebRtcRadio() {
+      const btn = document.getElementById("webrtcBtn");
+      const statusTag = document.getElementById("webrtcStatusTag");
+      const res = await fetch("/api/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identity: "ground-control-operator" }),
+      });
+      const data = await res.json();
+      if (data.demo_mode || !window.Twilio?.Device) {
+        statusTag.textContent = "Radio: Simulator + Web Speech";
+        statusTag.className = "text-cyan-300";
+        appendTranscript("WEBRTC RADIO", data.message || "Running in Simulator + Browser Speech mode.", "alert");
+        return;
+      }
+      const device = new Twilio.Device(data.token, { codecPreferences: ["opus", "pcmu"] });
+      device.on("ready", () => {
+        statusTag.textContent = "Radio: LIVE WEBRTC";
+        statusTag.className = "text-emerald-400 font-semibold";
+        btn.textContent = "📡 Live Radio Active";
+        appendTranscript("WEBRTC RADIO", "Twilio Voice JS SDK connected! Dialing Chronos-9 Switchboard...", "alert");
+        activeTwilioConnection = device.connect({ session_id: SESSION_ID });
+      });
+      device.on("disconnect", () => {
+        activeTwilioConnection = null;
+        statusTag.textContent = "Radio: Disconnected";
+        btn.textContent = "📡 1-Click Live Radio (WebRTC)";
+      });
+      device.on("error", (err) => appendTranscript("WEBRTC ERROR", err.message, "alert"));
+    }
+
+    async function resetWorld() {
+      const res = await fetch(`/api/reset/${SESSION_ID}`, { method: "POST" });
+      const data = await res.json();
+      renderState(data.state);
+      renderEvents(data.events || []);
+      document.getElementById("transcriptBox").innerHTML = "";
+      appendTranscript("SYSTEM", "Chronos-9 world state reset.", "alert");
+    }
+
+    async function openScorecard() {
+      const res = await fetch(`/api/scorecard/${SESSION_ID}`);
+      const sc = await res.json();
+      lastScorecardShare = sc.share_text;
+      document.getElementById("scorecardContent").innerHTML = `
+        <div class="p-4 rounded-xl bg-slate-950/80 border border-cyan-500/35">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400">MISSION OUTCOME</span>
+            <span class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-bold">GRADE ${sc.ending.grade}</span>
+          </div>
+          <div class="font-display text-lg font-bold text-amber-300">${sc.ending.title}</div>
+          <div class="text-xs text-slate-300 mt-1.5 leading-relaxed">${sc.ending.summary}</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex justify-between"><span>Score</span><b class="text-cyan-300">${sc.score}</b></div>
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex justify-between"><span>Locks Solved</span><b class="text-emerald-300">${sc.locks_solved}</b></div>
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex justify-between"><span>Evidence</span><b class="text-amber-300">${sc.evidence_unlocked}</b></div>
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex justify-between"><span>Contradictions</span><b class="text-rose-300">${sc.contradictions_exposed}</b></div>
+        </div>`;
+      document.getElementById("scorecardModal").classList.remove("hidden");
+    }
+
+    function closeScorecard() {
+      document.getElementById("scorecardModal").classList.add("hidden");
+    }
+
+    function copyScorecard() {
+      navigator.clipboard?.writeText(lastScorecardShare);
+      alert("Scorecard copied: " + lastScorecardShare);
+    }
+
+    function toggleTts() {
+      ttsEnabled = !ttsEnabled;
+      const btn = document.getElementById("ttsBtn");
+      btn.textContent = ttsEnabled ? "🔊 TTS" : "🔇 Muted";
+      btn.className = ttsEnabled
+        ? "px-2.5 py-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-cyan-300 text-xs border border-slate-700 transition"
+        : "px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-500 text-xs border border-slate-800 transition";
+      if (!ttsEnabled && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    // Browser Web Speech API (optional voice input + TTS)
+    function speakText(text) {
+      if (!ttsEnabled || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    }
+
+    function toggleMic() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        alert("Browser SpeechRecognition not supported here; type in the input box.");
+        return;
+      }
+      const rec = new SR();
+      rec.lang = "en-US";
+      rec.onresult = (e) => {
+        document.getElementById("chatInput").value = e.results[0][0].transcript;
+        handleChatSubmit(new Event("submit"));
+      };
+      rec.start();
+    }
+
+    // 60fps Canvas Orbital Radar + Voice Frequency Sphere / Acoustic Waveform
+    let radarAngle = 0;
+    function animateCanvases() {
+      const rCanvas = document.getElementById("radarCanvas");
+      const rCtx = rCanvas.getContext("2d");
+      const w = rCanvas.width, h = rCanvas.height, cx = w / 2, cy = h / 2, rad = 88;
+      const isCrit = currentState?.crisis_level === "CRITICAL" || currentState?.crisis_level === "MELTDOWN";
+      const accentRgb = isCrit ? "244, 63, 94" : "34, 211, 238";
+
+      rCtx.clearRect(0, 0, w, h);
+
+      // Subtle radial glow
+      const bgGrad = rCtx.createRadialGradient(cx, cy, 4, cx, cy, rad + 12);
+      bgGrad.addColorStop(0, `rgba(${accentRgb}, 0.14)`);
+      bgGrad.addColorStop(1, "rgba(4, 6, 11, 0)");
+      rCtx.fillStyle = bgGrad;
+      rCtx.beginPath(); rCtx.arc(cx, cy, rad + 10, 0, Math.PI * 2); rCtx.fill();
+
+      // Concentric rings
+      rCtx.strokeStyle = `rgba(${accentRgb}, 0.22)`;
+      rCtx.lineWidth = 1;
+      [26, 56, rad].forEach((r) => {
+        rCtx.beginPath();
+        rCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        rCtx.stroke();
+      });
+
+      // Crosshairs
+      rCtx.beginPath(); rCtx.moveTo(cx - rad - 6, cy); rCtx.lineTo(cx + rad + 6, cy); rCtx.stroke();
+      rCtx.beginPath(); rCtx.moveTo(cx, cy - rad - 6); rCtx.lineTo(cx, cy + rad + 6); rCtx.stroke();
+
+      // Outer degree ticks
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const inner = i % 6 === 0 ? rad - 6 : rad - 3;
+        rCtx.strokeStyle = `rgba(${accentRgb}, ${i % 6 === 0 ? 0.5 : 0.25})`;
+        rCtx.beginPath();
+        rCtx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+        rCtx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+        rCtx.stroke();
+      }
+
+      // Radar phosphor sweep wedge
+      radarAngle = (radarAngle + (isCrit ? 0.045 : 0.028)) % (Math.PI * 2);
+      for (let s = 0; s < 10; s++) {
+        const a = radarAngle - s * 0.045;
+        rCtx.strokeStyle = `rgba(${accentRgb}, ${(0.55 - s * 0.05).toFixed(2)})`;
+        rCtx.lineWidth = s === 0 ? 2 : 1;
+        rCtx.beginPath();
+        rCtx.moveTo(cx, cy);
+        rCtx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+        rCtx.stroke();
+      }
+
+      // Center station core
+      rCtx.fillStyle = `rgb(${accentRgb})`;
+      rCtx.beginPath(); rCtx.arc(cx, cy, 3, 0, Math.PI * 2); rCtx.fill();
+
+      // Pulsing anomaly blip + secondary orbital marker
+      const pulseR = 4 + Math.sin(Date.now() * 0.008) * 1.8;
+      rCtx.fillStyle = isCrit ? "#f43f5e" : "#f59e0b";
+      rCtx.beginPath(); rCtx.arc(cx + 40, cy - 30, pulseR, 0, Math.PI * 2); rCtx.fill();
+      rCtx.strokeStyle = isCrit ? "rgba(244,63,94,0.45)" : "rgba(245,158,11,0.45)";
+      rCtx.beginPath(); rCtx.arc(cx + 40, cy - 30, pulseR + 5, 0, Math.PI * 2); rCtx.stroke();
+
+      rCtx.fillStyle = "#a855f7";
+      rCtx.beginPath(); rCtx.arc(cx - 52, cy + 36, 2.8, 0, Math.PI * 2); rCtx.fill();
+
+      // Live Acoustic Waveform + Voice Frequency Sphere Bars
+      const wCanvas = document.getElementById("waveCanvas");
+      const wCtx = wCanvas.getContext("2d");
+      const ww = wCanvas.width, wh = wCanvas.height;
+      wCtx.clearRect(0, 0, ww, wh);
+      const color = personasMeta[currentState?.active_persona || "vance"]?.color || "#22d3ee";
+      const t = Date.now() * 0.008;
+
+      // Subtle spectrum bars behind waveform
+      wCtx.fillStyle = color + "33";
+      const barCount = 32;
+      const barW = ww / barCount;
+      for (let i = 0; i < barCount; i++) {
+        const bh = (4 + waveEnergy * 28) * (0.4 + 0.6 * Math.abs(Math.sin(i * 0.45 + t * 0.9)));
+        wCtx.fillRect(i * barW + 2, (wh - bh) / 2, barW - 4, bh);
+      }
+
+      // Primary glowing harmonic wave
+      wCtx.strokeStyle = color;
+      wCtx.lineWidth = 2;
+      wCtx.beginPath();
+      for (let x = 0; x <= ww; x += 3) {
+        const amp = (6 + waveEnergy * 22) * Math.sin(x * 0.055 + t) * Math.cos(x * 0.022 - t * 0.5);
+        const y = wh / 2 + amp;
+        if (x === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
+      }
+      wCtx.stroke();
+
+      // Secondary harmonic overtone
+      wCtx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      wCtx.lineWidth = 1;
+      wCtx.beginPath();
+      for (let x = 0; x <= ww; x += 4) {
+        const amp = (4 + waveEnergy * 14) * Math.cos(x * 0.08 - t * 1.2);
+        const y = wh / 2 + amp;
+        if (x === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
+      }
+      wCtx.stroke();
+
+      waveEnergy = Math.max(0.18, waveEnergy * 0.96);
+      requestAnimationFrame(animateCanvases);
+    }
+
+    fetchInitialState();
+    connectHudWs();
+    animateCanvases();
+  </script>
+</body>
+</html>

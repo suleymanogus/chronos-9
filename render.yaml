@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: chronos9-living-switchboard
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 8000
+      - key: DATABASE_PATH
+        value: /tmp/chronos9.db
+      - key: PROACTIVE_CALLBACK_DELAY_SECONDS
+        value: 15
