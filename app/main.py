@@ -14,9 +14,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.config import settings
+from app.contradiction_engine import WIRETAP_INTERCEPTS, detect_contradiction, seal_dossier_event, verify_dossier_chain
 from app.db import get_events, get_or_create_session, init_db, list_sessions, log_event, reset_session
 from app.hud_manager import hud_manager
 from app.personas import EVIDENCE_FILES, PERSONAS
+from app.wire_inspector import get_wire_state, log_relay_frame, rollback_npc_utterance
 from app.story_engine import (
     build_scorecard,
     handle_barge_in,
@@ -34,6 +36,7 @@ from app.twilio_handlers import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 
 @asynccontextmanager
@@ -55,6 +58,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+if (FRONTEND_DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -111,8 +117,16 @@ async def health() -> dict[str, Any]:
     }
 
 
+@app.get("/favicon.ico")
+async def favicon() -> Response:
+    return Response(status_code=204)
+
+
 @app.get("/")
 async def index() -> FileResponse:
+    dist_idx = FRONTEND_DIST / "index.html"
+    if dist_idx.exists():
+        return FileResponse(dist_idx)
     return FileResponse(STATIC_DIR / "index.html")
 
 
@@ -335,3 +349,49 @@ async def api_reset(session_id: str) -> dict[str, Any]:
 async def api_scorecard(session_id: str) -> dict[str, Any]:
     state = get_or_create_session(session_id)
     return build_scorecard(state)
+
+
+class RollbackRequest(BaseModel):
+    full_line: str
+    utterance_until_interrupt: str
+    duration_until_interrupt_ms: int = 740
+    persona_id: str = "commander_vance"
+    session_id: str = "DEMO_CREW_01"
+
+
+class ContradictionCheckRequest(BaseModel):
+    statement: str
+    history: list[str] = []
+
+
+@app.get("/api/wire-state")
+async def api_wire_state() -> dict[str, Any]:
+    return get_wire_state()
+
+
+@app.post("/api/barge-in/rollback")
+async def api_barge_in_rollback(req: RollbackRequest) -> dict[str, Any]:
+    res = rollback_npc_utterance(
+        req.full_line,
+        req.utterance_until_interrupt,
+        req.duration_until_interrupt_ms,
+        req.persona_id,
+        req.session_id,
+    )
+    seal_dossier_event(req.session_id, "NPC_BARGE_IN_ROLLBACK", req.persona_id, res)
+    return res
+
+
+@app.get("/api/wiretaps")
+async def api_wiretaps() -> dict[str, Any]:
+    return {"wiretaps": WIRETAP_INTERCEPTS}
+
+
+@app.post("/api/contradiction/check")
+async def api_contradiction_check(req: ContradictionCheckRequest) -> dict[str, Any]:
+    return detect_contradiction(req.statement, req.history)
+
+
+@app.get("/api/dossier/verify")
+async def api_dossier_verify(tamper: bool = Query(default=False)) -> dict[str, Any]:
+    return verify_dossier_chain(tamper=tamper)

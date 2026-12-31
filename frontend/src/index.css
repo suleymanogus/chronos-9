@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #09070a;
+  --bg-surface: #120e14;
+  --bg-elevated: #1c1620;
+  --bg-inset: #0d0a0f;
+  --border-subtle: rgba(245, 158, 11, 0.18);
+  --border-strong: rgba(245, 158, 11, 0.48);
+  --text-primary: #fef3c7;
+  --text-secondary: #d6c5a3;
+  --text-muted: #9a8866;
+  --accent-primary: #f59e0b;
+  --accent-secondary: #fb7185;
+  --accent-cyan: #38bdf8;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #faf8f2;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1ece1;
+  --bg-inset: #e8e1d3;
+  --border-subtle: rgba(29, 78, 216, 0.16);
+  --border-strong: rgba(180, 83, 9, 0.45);
+  --text-primary: #1e293b;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-primary: #b45309;
+  --accent-secondary: #be123c;
+  --accent-cyan: #1d4ed8;
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(245, 158, 11, 0.3);
+  border-radius: 9999px;
+}
