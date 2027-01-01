@@ -1,6 +1,7 @@
 # CHRONOS-9 — The Living Switchboard
 
 > **Track 2: The Voice-First NPC — Twilio Voice AI Hackathon**  
+> **Live App:** https://chronos-9.onrender.com | **Demo Video:** https://youtu.be/TbOIgxB7fNg | **Devpost:** https://devpost.com/software/chronos-9-the-living-switchboard  
 > Voice-first orbital crisis switchboard combining Twilio `ConversationRelay` + WebRTC 1-Click Radio + 4-Channel Stateful NPCs + Real-Time ITU-T DTMF Cipher Console + Cross-Call Contradiction Detector + Barge-In Wire Rollback + SHA-256 Dossier Seal + 360° PBR/Bloom 3D Orbital Station.
 
 ---
